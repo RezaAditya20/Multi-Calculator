@@ -1128,11 +1128,11 @@ ul {
 }
 
 .add-dock .add-btn {
-  margin-top: 0;
+  margin-top: 24px;
 }
 
 .add-btn {
-  margin-top: 14px;
+  margin-top: 24px;
 }
 
 /* ── Summary ── */
@@ -1141,6 +1141,15 @@ ul {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 12px;
+}
+
+/* Mobile: hairline separator between the item list and the summary cards. */
+@media (max-width: 759px) {
+  .summary {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
 }
 
 .summary-card {

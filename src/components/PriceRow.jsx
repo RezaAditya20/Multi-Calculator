@@ -11,6 +11,7 @@ export default function PriceRow({
   onChange,
   onRemove,
   onAdd,
+  onBlur,
 }) {
   const badge = showCompare
     ? isBest
@@ -21,7 +22,10 @@ export default function PriceRow({
     : null;
 
   return (
-    <li className={`row-card${isBest ? " is-best" : ""}`}>
+    <li
+      className={`row-card${isBest ? " is-best" : ""}`}
+      onBlur={onBlur}
+    >
       <div className="row-grid">
         <label className="field field-price">
           <span className="field-label">Harga</span>

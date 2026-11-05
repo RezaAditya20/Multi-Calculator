@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import PriceRow from "./components/PriceRow.jsx";
-import { formatPerMl, pricePerMl, sanitizeDecimal } from "./lib/format.js";
+import {
+  formatPerMl,
+  parseMl,
+  pricePerMl,
+  sanitizeDecimal,
+} from "./lib/format.js";
 
 const STORAGE_KEY = "multi-calculator.tabs.v1";
 const LEGACY_KEYS = [
@@ -28,6 +33,18 @@ function sanitizeRows(value) {
   );
 }
 
+/** Order rows by size (ml, ascending); rows without a usable size stay last. */
+function sortRowsByMl(rows) {
+  return [...rows].sort((a, b) => {
+    const aMl = parseMl(a.ml);
+    const bMl = parseMl(b.ml);
+    if (aMl === null && bMl === null) return 0;
+    if (aMl === null) return 1;
+    if (bMl === null) return -1;
+    return aMl - bMl;
+  });
+}
+
 function makeTab(name, rows) {
   return { id: uid(), name, rows: rows.length ? rows : [makeRow()] };
 }
@@ -45,7 +62,7 @@ function readState() {
               typeof tab.name === "string" && tab.name.trim()
                 ? tab.name.trim()
                 : "Daftar",
-              sanitizeRows(tab.rows),
+              sortRowsByMl(sanitizeRows(tab.rows)),
             ),
           );
         if (tabs.length) {
@@ -61,7 +78,7 @@ function readState() {
     for (const key of LEGACY_KEYS) {
       const legacy = window.localStorage.getItem(key);
       if (!legacy) continue;
-      const rows = sanitizeRows(JSON.parse(legacy));
+      const rows = sortRowsByMl(sanitizeRows(JSON.parse(legacy)));
       if (rows.length) {
         const tab = makeTab("Daftar 1", rows);
         return { tabs: [tab], activeTabId: tab.id };
@@ -161,7 +178,15 @@ export default function App() {
 
   const switchTab = (tabId) => {
     setEditingTabId(null);
-    setState((current) => ({ ...current, activeTabId: tabId }));
+    setState((current) => ({
+      ...current,
+      activeTabId: tabId,
+      // Leaving a tab is a safe moment to re-order its rows by size.
+      tabs: current.tabs.map((tab) => ({
+        ...tab,
+        rows: sortRowsByMl(tab.rows),
+      })),
+    }));
   };
 
   const addTab = () => {
@@ -215,7 +240,7 @@ export default function App() {
     if (!activeTab) return;
     const size = ml ? sanitizeDecimal(String(ml)) : "";
     patchTab(activeTab.id, {
-      rows: [...activeTab.rows, makeRow("", size)],
+      rows: sortRowsByMl([...activeTab.rows, makeRow("", size)]),
     });
   };
 
@@ -228,12 +253,30 @@ export default function App() {
   const removeRow = (rowId) => {
     if (!activeTab) return;
     const next = activeTab.rows.filter((row) => row.id !== rowId);
-    patchTab(activeTab.id, { rows: next.length ? next : [makeRow()] });
+    patchTab(activeTab.id, {
+      rows: sortRowsByMl(next.length ? next : [makeRow()]),
+    });
   };
 
   const resetRows = () => {
     if (!activeTab) return;
     patchTab(activeTab.id, { rows: [makeRow()] });
+  };
+
+  /* Re-order by size once focus leaves the list. While focus is still inside
+     the list we skip it, so a row can never jump away mid-edit (which would
+     blur the input the user is typing in). */
+  const handleRowBlur = (event) => {
+    if (!activeTab) return;
+    const next = event.relatedTarget;
+    if (next && typeof next.closest === "function" && next.closest(".rows")) {
+      return;
+    }
+    const sorted = sortRowsByMl(activeTab.rows);
+    if (sorted.every((row, index) => row.id === activeTab.rows[index].id)) {
+      return;
+    }
+    patchTab(activeTab.id, { rows: sorted });
   };
 
   const comparedCount = validItems.length;
@@ -440,6 +483,7 @@ export default function App() {
                   onChange={(field, value) => updateRow(item.id, field, value)}
                   onRemove={() => removeRow(item.id)}
                   onAdd={() => addRow()}
+                  onBlur={handleRowBlur}
                 />
               );
             })}
