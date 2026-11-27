@@ -269,7 +269,11 @@ export default function App() {
   const handleRowBlur = (event) => {
     if (!activeTab) return;
     const next = event.relatedTarget;
-    if (next && typeof next.closest === "function" && next.closest(".rows")) {
+    if (
+      next &&
+      typeof next.closest === "function" &&
+      next.closest(".rows-table")
+    ) {
       return;
     }
     const sorted = sortRowsByMl(activeTab.rows);
@@ -333,8 +337,17 @@ export default function App() {
               )}
             </button>
             {items.length > 1 ? (
-              <button type="button" className="ghost-btn" onClick={resetRows}>
-                Bersihkan
+              <button
+                type="button"
+                className="ghost-btn"
+                onClick={resetRows}
+                aria-label="Bersihkan semua item"
+                title="Bersihkan"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13" />
+                </svg>
+                <span className="ghost-label">Bersihkan</span>
               </button>
             ) : null}
           </div>
@@ -457,37 +470,59 @@ export default function App() {
             <p>Belum ada item. Tambahkan lewat tombol di bawah.</p>
           </div>
         ) : (
-          <ul className="rows">
-            {items.map((item, index) => {
-              const isBest =
-                comparedCount > 1 && best !== null && item.perMl === best.perMl;
-              const overPct =
-                !isBest && comparedCount > 1 && best && item.perMl !== null
-                  ? ((item.perMl - best.perMl) / best.perMl) * 100
-                  : null;
-              const overAmount =
-                !isBest && comparedCount > 1 && best && item.perMl !== null
-                  ? item.perMl - best.perMl
-                  : null;
+          <div className="rows-table-wrap">
+            <table className="rows-table">
+              <thead>
+                <tr>
+                  <th scope="col" className="cell-index">
+                    #
+                  </th>
+                  <th scope="col" className="cell-price">
+                    Harga
+                  </th>
+                  <th scope="col" className="cell-ml">
+                    Ukuran
+                  </th>
+                  <th scope="col" className="cell-result">
+                    Per ml
+                  </th>
+                  <th scope="col" className="cell-actions">
+                    <span className="visually-hidden">Aksi</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item, index) => {
+                  const isBest =
+                    comparedCount > 1 &&
+                    best !== null &&
+                    item.perMl === best.perMl;
+                  const overPct =
+                    !isBest && comparedCount > 1 && best && item.perMl !== null
+                      ? ((item.perMl - best.perMl) / best.perMl) * 100
+                      : null;
 
-              return (
-                <PriceRow
-                  key={item.id}
-                  row={item}
-                  index={index}
-                  perMl={item.perMl}
-                  isBest={isBest}
-                  overPct={overPct === null ? null : Math.round(overPct)}
-                  overAmount={overAmount}
-                  showCompare={comparedCount > 1}
-                  onChange={(field, value) => updateRow(item.id, field, value)}
-                  onRemove={() => removeRow(item.id)}
-                  onAdd={() => addRow()}
-                  onBlur={handleRowBlur}
-                />
-              );
-            })}
-          </ul>
+                  return (
+                    <PriceRow
+                      key={item.id}
+                      row={item}
+                      index={index}
+                      perMl={item.perMl}
+                      isBest={isBest}
+                      overPct={overPct === null ? null : Math.round(overPct)}
+                      showCompare={comparedCount > 1}
+                      onChange={(field, value) =>
+                        updateRow(item.id, field, value)
+                      }
+                      onRemove={() => removeRow(item.id)}
+                      onAdd={() => addRow()}
+                      onBlur={handleRowBlur}
+                    />
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
 
         <div className="add-dock">
