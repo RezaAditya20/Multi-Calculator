@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import EditRowModal from "./components/EditRowModal.jsx";
 import PriceRow from "./components/PriceRow.jsx";
 import {
   formatPerMl,
@@ -100,6 +101,7 @@ function setMeta(selector, content) {
 export default function App() {
   const [{ tabs, activeTabId }, setState] = useState(readState);
   const [editingTabId, setEditingTabId] = useState(null);
+  const [editingRowId, setEditingRowId] = useState(null);
   const [draftName, setDraftName] = useState("");
   const [quickSize, setQuickSize] = useState("");
   const [theme, setTheme] = useState(() => {
@@ -178,6 +180,7 @@ export default function App() {
 
   const switchTab = (tabId) => {
     setEditingTabId(null);
+    setEditingRowId(null);
     setState((current) => ({
       ...current,
       activeTabId: tabId,
@@ -224,24 +227,18 @@ export default function App() {
     const remaining = tabs.filter((tab) => tab.id !== activeTab.id);
     setState({ tabs: remaining, activeTabId: remaining[0].id });
     setEditingTabId(null);
+    setEditingRowId(null);
   };
 
   /* ── Rows ── */
-  const updateRow = (rowId, field, value) => {
-    if (!activeTab) return;
-    patchTab(activeTab.id, {
-      rows: activeTab.rows.map((row) =>
-        row.id === rowId ? { ...row, [field]: value } : row,
-      ),
-    });
-  };
-
   const addRow = (ml = "") => {
     if (!activeTab) return;
     const size = ml ? sanitizeDecimal(String(ml)) : "";
+    const row = makeRow("", size);
     patchTab(activeTab.id, {
-      rows: sortRowsByMl([...activeTab.rows, makeRow("", size)]),
+      rows: sortRowsByMl([...activeTab.rows, row]),
     });
+    setEditingRowId(row.id);
   };
 
   const addRowFromSizeInput = (event) => {
@@ -256,32 +253,31 @@ export default function App() {
     patchTab(activeTab.id, {
       rows: sortRowsByMl(next.length ? next : [makeRow()]),
     });
+    setEditingRowId((current) => (current === rowId ? null : current));
   };
 
   const resetRows = () => {
     if (!activeTab) return;
     patchTab(activeTab.id, { rows: [makeRow()] });
+    setEditingRowId(null);
   };
 
-  /* Re-order by size once focus leaves the list. While focus is still inside
-     the list we skip it, so a row can never jump away mid-edit (which would
-     blur the input the user is typing in). */
-  const handleRowBlur = (event) => {
-    if (!activeTab) return;
-    const next = event.relatedTarget;
-    if (
-      next &&
-      typeof next.closest === "function" &&
-      next.closest(".rows-table")
-    ) {
-      return;
-    }
-    const sorted = sortRowsByMl(activeTab.rows);
-    if (sorted.every((row, index) => row.id === activeTab.rows[index].id)) {
-      return;
-    }
-    patchTab(activeTab.id, { rows: sorted });
+  /* Save the modal draft, then re-order rows by size. */
+  const saveEditingRow = (price, ml) => {
+    if (!activeTab || !editingRowId) return;
+    const next = activeTab.rows.map((row) =>
+      row.id === editingRowId ? { ...row, price, ml } : row,
+    );
+    patchTab(activeTab.id, { rows: sortRowsByMl(next) });
+    setEditingRowId(null);
   };
+
+  const closeRowModal = useCallback(() => setEditingRowId(null), []);
+
+  const editingRow = rows.find((row) => row.id === editingRowId) ?? null;
+  const editingIndex = editingRow
+    ? rows.findIndex((row) => row.id === editingRow.id) + 1
+    : 0;
 
   const comparedCount = validItems.length;
   const bestNo = best ? items.findIndex((item) => item.id === best.id) + 1 : 0;
@@ -291,7 +287,7 @@ export default function App() {
 
   const brandName = (
     <span className="brand-name">
-      <span className="brand-accent">U</span>nit<span className="brand-accent">P</span>rices
+      <span className="brand-accent">U</span>Prices
     </span>
   );
 
@@ -323,8 +319,8 @@ export default function App() {
           className="side-brand"
           href="./"
           onClick={(event) => event.preventDefault()}
-          aria-label="Beranda UnitPrices"
-          title="UnitPrices"
+          aria-label="Beranda UPrices"
+          title="UPrices"
         >
           {brandMark}
           {brandName}
@@ -432,7 +428,7 @@ export default function App() {
               href="./"
               onClick={(event) => event.preventDefault()}
               aria-label="Beranda"
-              title="UnitPrices"
+              title="UPrices"
             >
               {brandMark}
             </a>
@@ -445,7 +441,6 @@ export default function App() {
             </div>
 
             <div className="topbar-actions">
-              <span className="count-pill">{items.length} item</span>
               {showClear ? (
                 <button
                   type="button"
@@ -474,7 +469,10 @@ export default function App() {
 
         <main className="page">
           <div className="page-head">
-            <div className="page-title-wrap">
+            <div
+              className="page-title-wrap"
+              key={activeTab ? activeTab.id : "empty"}
+            >
               <span className="eyebrow">Harga satuan</span>
               <h1 className="page-title">{activeTab ? activeTab.name : "Daftar"}</h1>
               <p className="page-meta">
@@ -660,37 +658,21 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {items.map((item, index) => {
-                        const isBest =
-                          comparedCount > 1 &&
-                          best !== null &&
-                          item.perMl === best.perMl;
-                        const overPct =
-                          !isBest &&
-                          comparedCount > 1 &&
-                          best &&
-                          item.perMl !== null
-                            ? ((item.perMl - best.perMl) / best.perMl) * 100
-                            : null;
-
-                        return (
-                          <PriceRow
-                            key={item.id}
-                            row={item}
-                            index={index}
-                            perMl={item.perMl}
-                            isBest={isBest}
-                            overPct={overPct === null ? null : Math.round(overPct)}
-                            showCompare={comparedCount > 1}
-                            onChange={(field, value) =>
-                              updateRow(item.id, field, value)
-                            }
-                            onRemove={() => removeRow(item.id)}
-                            onAdd={() => addRow()}
-                            onBlur={handleRowBlur}
-                          />
-                        );
-                      })}
+                      {items.map((item, index) => (
+                        <PriceRow
+                          key={item.id}
+                          row={item}
+                          index={index}
+                          perMl={item.perMl}
+                          isBest={
+                            comparedCount > 1 &&
+                            best !== null &&
+                            item.id === best.id
+                          }
+                          onEdit={() => setEditingRowId(item.id)}
+                          onRemove={() => removeRow(item.id)}
+                        />
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -701,43 +683,63 @@ export default function App() {
               <h2 className="panel-title">Ringkasan</h2>
 
               {comparedCount > 1 && best && worst ? (
-                <>
-                  <div className="stat stat-best">
-                    <span className="stat-label">Termurah</span>
-                    <strong className="stat-value">
-                      Rp {formatPerMl(best.perMl)}
-                      <span className="summary-unit">/ml</span>
-                    </strong>
-                    <span className="stat-hint">
-                      #{bestNo} · Rp {best.price} untuk {best.ml} ml
-                    </span>
-                  </div>
+                <table className="summary-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Keterangan</th>
+                      <th scope="col">Per ml</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="is-cheapest">
+                      <td>
+                        Termurah
+                        <span className="summary-detail">
+                          #{bestNo} · Rp {best.price} untuk {best.ml} ml
+                        </span>
+                      </td>
+                      <td>
+                        <strong>
+                          Rp {formatPerMl(best.perMl)}
+                          <span className="summary-unit">/ml</span>
+                        </strong>
+                      </td>
+                    </tr>
 
-                  <div className="stat">
-                    <span className="stat-label">Termahal</span>
-                    <strong className="stat-value">
-                      Rp {formatPerMl(worst.perMl)}
-                      <span className="summary-unit">/ml</span>
-                    </strong>
-                    <span className="stat-hint">
-                      #{worstNo} · Rp {worst.price} untuk {worst.ml} ml
-                    </span>
-                  </div>
+                    <tr>
+                      <td>
+                        Termahal
+                        <span className="summary-detail">
+                          #{worstNo} · Rp {worst.price} untuk {worst.ml} ml
+                        </span>
+                      </td>
+                      <td>
+                        <strong>
+                          Rp {formatPerMl(worst.perMl)}
+                          <span className="summary-unit">/ml</span>
+                        </strong>
+                      </td>
+                    </tr>
 
-                  <div className="stat">
-                    <span className="stat-label">Selisih</span>
-                    <strong className="stat-value">
-                      Rp {formatPerMl(worst.perMl - best.perMl)}
-                      <span className="summary-unit">/ml</span>
-                    </strong>
-                    <span className="stat-hint">
-                      {Math.round(
-                        ((worst.perMl - best.perMl) / best.perMl) * 100,
-                      )}
-                      % lebih mahal dari yang termurah
-                    </span>
-                  </div>
-                </>
+                    <tr>
+                      <td>
+                        Selisih
+                        <span className="summary-detail">
+                          {Math.round(
+                            ((worst.perMl - best.perMl) / best.perMl) * 100,
+                          )}
+                          % lebih mahal dari yang termurah
+                        </span>
+                      </td>
+                      <td>
+                        <strong>
+                          Rp {formatPerMl(worst.perMl - best.perMl)}
+                          <span className="summary-unit">/ml</span>
+                        </strong>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               ) : (
                 <p className="panel-empty">
                   Isi minimal dua item untuk melihat mana yang paling hemat.
@@ -780,6 +782,16 @@ export default function App() {
           </svg>
         </button>
       </div>
+
+      {editingRow ? (
+        <EditRowModal
+          key={editingRow.id}
+          row={editingRow}
+          index={editingIndex}
+          onSave={saveEditingRow}
+          onClose={closeRowModal}
+        />
+      ) : null}
     </div>
   );
 }

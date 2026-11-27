@@ -1,94 +1,73 @@
-import { formatPerMl, formatWhole, sanitizeDecimal } from "../lib/format.js";
+import { formatPerMl } from "../lib/format.js";
 
 export default function PriceRow({
   row,
   index,
   perMl,
   isBest,
-  overPct,
-  showCompare,
-  onChange,
+  onEdit,
   onRemove,
-  onAdd,
-  onBlur,
 }) {
-  const badge = showCompare
-    ? isBest
-      ? { tone: "green", text: "Termurah" }
-      : overPct !== null
-        ? { tone: "red", text: `+${overPct}%` }
-        : null
-    : null;
-
   return (
-    <tr className={isBest ? "is-best" : ""} onBlur={onBlur}>
+    <tr className={isBest ? "is-best" : ""} style={{ "--i": index }}>
       <td className="cell-index">
         <span className="row-index">{index + 1}</span>
       </td>
 
       <td className="cell-price">
-        <span className="input-shell">
-          <span className="affix affix-start">Rp</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            placeholder="10.000"
-            aria-label={`Harga item ${index + 1}`}
-            value={row.price}
-            onChange={(event) =>
-              onChange("price", formatWhole(event.target.value))
-            }
-          />
+        <span className={`cell-text${row.price ? "" : " is-empty"}`}>
+          {row.price ? `Rp ${row.price}` : "—"}
         </span>
       </td>
 
       <td className="cell-ml">
-        <span className="input-shell">
-          <input
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="100"
-            aria-label={`Ukuran item ${index + 1}`}
-            value={row.ml}
-            onChange={(event) =>
-              onChange("ml", sanitizeDecimal(event.target.value))
-            }
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                onAdd();
-              }
-            }}
-          />
-          <span className="affix affix-end">ml</span>
+        <span className={`cell-text${row.ml ? "" : " is-empty"}`}>
+          {row.ml ? `${row.ml} ml` : "—"}
         </span>
       </td>
 
       <td className="cell-result">
-        <span className="result" aria-live="polite">
-          <span className="result-value">
-            {perMl === null ? "—" : `Rp ${formatPerMl(perMl)}`}
-          </span>
-          <span className="result-unit">/ml</span>
+        <span
+          className={`cell-text${perMl === null ? " is-empty" : ""}`}
+          aria-live="polite"
+        >
+          {perMl === null ? (
+            "—"
+          ) : (
+            <>
+              Rp {formatPerMl(perMl)}
+              <span className="cell-unit">/ml</span>
+            </>
+          )}
         </span>
-        {badge ? (
-          <span className={`badge badge-${badge.tone}`}>{badge.text}</span>
-        ) : null}
       </td>
 
       <td className="cell-actions">
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={onRemove}
-          aria-label={`Hapus item ${index + 1}`}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
+        <span className="row-actions">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onEdit}
+            aria-label={`Edit item ${index + 1}`}
+            title="Edit"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 20h4l10-10a2.8 2.8 0 0 0-4-4L4 16v4Z" />
+              <path d="M13.5 6.5l4 4" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="icon-btn is-danger"
+            onClick={onRemove}
+            aria-label={`Hapus item ${index + 1}`}
+            title="Hapus"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13" />
+            </svg>
+          </button>
+        </span>
       </td>
     </tr>
   );
